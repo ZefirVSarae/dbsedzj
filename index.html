@@ -3,552 +3,423 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2D-аркада "Пилот-уклонист"</title>
+    <title>GovnoWeather - Полный Прогноз</title>
+    <!-- Подключение Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        /* Общие настройки для полноэкранного режима */
-        html, body {
-            height: 100%;
-            width: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: hidden; /* Убираем прокрутку, чтобы предотвратить баги с 100vh на мобильных */
-            background-color: #f0f0f0;
-            font-family: 'Inter', sans-serif;
-            color: #333;
-            box-sizing: border-box;
-        }
-
+        /* Установка основного фона и шрифта */
         body {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
+            background-color: #873B23; /* Заданный коричневый цвет */
+            font-family: 'Inter', sans-serif;
+            color: #f7f7f7; /* Светлый текст для контраста */
         }
-
-        /* Основной контейнер игры */
-        .game-container {
-            width: 100vw; /* Максимальная ширина экрана */
-            height: 100vh; /* Максимальная высота экрана */
-            max-width: 600px; /* Ограничение ширины для десктопа */
-            max-height: 90vh; /* Ограничение высоты для десктопа */
-            padding: 10px;
-            box-sizing: border-box;
-            background: #fff;
-            border-radius: 12px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            flex-grow: 1;
-        }
-
-        /* Панель управления */
-        .controls-panel {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 1.1rem;
-            font-weight: bold;
-            color: #2c3e50;
-            padding: 10px 0; /* Отступы вокруг текста счета */
-        }
-
-        /* Контейнер для канваса и сообщения */
-        .canvas-wrapper {
-            position: relative;
-            width: 100%;
-            flex-grow: 1; /* Занимает все оставшееся место */
-            overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        #gameCanvas {
-            display: block;
-            background: linear-gradient(to bottom, #7fc0ff 0%, #a4e5ff 70%, #90ee90 100%);
-            border-radius: 8px;
-            touch-action: manipulation;
-            cursor: pointer;
-            /* Убедитесь, что канвас масштабируется в пределах wrapper */
-            width: 100%; 
-            height: 100%;
-            object-fit: contain; /* Обеспечивает, что канвас будет виден целиком */
-            max-width: 100%;
-            max-height: 100%;
-        }
-
-        /* Адаптация для мобильных устройств (убираем ограничения и закругления) */
-        @media (max-width: 600px) {
-            .game-container {
-                padding: 0;
-                max-width: 100vw;
-                height: 100vh;
-                max-height: 100vh;
-                border-radius: 0;
-                box-shadow: none;
-            }
-            .controls-panel {
-                padding: 10px 15px;
-            }
-            #gameCanvas {
-                border-radius: 0;
-            }
-        }
-
-        /* Сообщение об окончании игры */
-        .message-box {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.85);
-            color: white;
-            display: none;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            z-index: 10;
-            border-radius: 8px;
+        /* Стиль для секций-окон */
+        .weather-card {
+            background-color: rgba(0, 0, 0, 0.4); /* Полупрозрачный темный фон для карт */
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.2);
             backdrop-filter: blur(5px);
             -webkit-backdrop-filter: blur(5px);
         }
-
-        .message-box h2 {
-            font-size: 3rem;
-            margin-bottom: 10px;
-            color: #ffdd57;
-            text-shadow: 3px 3px #c0392b;
+        /* Стилизация полосы прокрутки для 24-часового прогноза */
+        #hourly-forecast::-webkit-scrollbar {
+            height: 8px;
         }
-
-        .message-box p {
-            font-size: 1.4rem;
-            margin-bottom: 40px;
+        #hourly-forecast::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
         }
-
-        /* Кнопка */
-        .button {
-            padding: 12px 25px;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: transform 0.1s, box-shadow 0.1s;
-            font-size: 1.1rem;
-            font-weight: 700;
-            box-shadow: 0 4px #c0392b;
-            background-color: #e74c3c;
-            color: white;
-            user-select: none;
-            text-transform: uppercase;
+        #hourly-forecast::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.1);
         }
-
-        .button:active {
-            transform: translateY(4px);
-            box-shadow: 0 0 #c0392b;
+        /* Сохранение форматирования (переносы строк) для текста рекомендаций */
+        .whitespace-pre-wrap {
+            white-space: pre-wrap;
         }
     </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'govno-brown': '#873B23',
+                    }
+                }
+            }
+        }
+    </script>
 </head>
-<body>
-    <div class="game-container">
-        <div class="controls-panel">
-            <span>СЧЕТ: <span id="scoreValue">0</span></span>
-            <span>РЕКОРД: <span id="highScoreValue">0</span></span>
-        </div>
-        
-        <div class="canvas-wrapper"> 
-            <canvas id="gameCanvas" width="600" height="400"></canvas>
+<body class="p-4 md:p-8 min-h-screen">
 
-            <div id="messageBox" class="message-box">
-                <h2>ИГРА ОКОНЧЕНА!</h2>
-                <p>Вы разбились о небоскрёб.</p>
-                <button id="restartButton" class="button">Начать Снова (Тапните)</button>
-            </div>
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-4xl font-extrabold text-center mb-6 text-white tracking-wider">
+            GovnoWeather
+        </h1>
+        <p id="location-display" class="text-center mb-8 text-lg font-medium text-gray-200">
+            Инициализация...
+        </p>
+
+        <!-- Dynamic Fallback/Confirmation Area -->
+        <div id="fallback-interaction-area" class="weather-card p-6 mb-8 text-center hidden">
+            <!-- Content will be injected here by JS -->
         </div>
+
+        <!-- Сообщение о загрузке/ошибке -->
+        <div id="status-message" class="text-center text-xl p-4 bg-blue-800/60 rounded-lg mb-6">
+            Загрузка данных...
+        </div>
+
+        <!-- 1. Погода сейчас -->
+        <section id="current-weather-section" class="weather-card p-6 mb-8 hidden">
+            <h2 class="text-2xl font-bold border-b border-gray-500/50 pb-2 mb-4">Погода сейчас</h2>
+            <div id="current-weather-content" class="text-center">
+                <!-- Контент будет вставлен JS -->
+            </div>
+        </section>
+
+        <!-- 2. Погода на ближайшие 24 часа -->
+        <section id="hourly-forecast-section" class="weather-card p-6 mb-8 hidden">
+            <h2 class="text-2xl font-bold border-b border-gray-500/50 pb-2 mb-4">Погода на ближайшие 24 часа</h2>
+            <div id="hourly-forecast" class="flex overflow-x-scroll space-x-4 py-2">
+                <!-- Контент будет вставлен JS -->
+            </div>
+        </section>
+
+        <!-- 3. Погода на ближайшие 7 дней -->
+        <section id="daily-forecast-section" class="weather-card p-6 mb-8 hidden">
+            <h2 class="text-2xl font-bold border-b border-gray-500/50 pb-2 mb-4">Погода на ближайшие 7 дней</h2>
+            <div id="daily-forecast" class="space-y-3">
+                <!-- Контент будет вставлен JS -->
+            </div>
+        </section>
+
+        <!-- 4. Куда сходить (AI-рекомендации) -->
+        <section id="recommendations-section" class="weather-card p-6 mb-8 hidden">
+            <h2 class="text-2xl font-bold border-b border-gray-500/50 pb-2 mb-4">
+                Куда сходить? (Рекомендации AI-гида)
+            </h2>
+            <div id="recommendations-content" class="text-lg text-gray-300">
+                <!-- Контент будет вставлен JS -->
+                <p class="text-center">Загрузка лучших мест в городе...</p>
+            </div>
+        </section>
+
     </div>
 
     <script type="module">
-        // --- Инициализация Firebase/Firestore (для сохранения рекорда) ---
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
-
+        // --- FIREBASE ИМПОРТЫ И ИНИЦИАЛИЗАЦИЯ ---
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Глобальные переменные Canvas для Firebase
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
 
-        // --- Настройки игры ---
-        // Исходные размеры канваса (игровой мир)
-        const CANVAS_WIDTH = 600;
-        const CANVAS_HEIGHT = 400;
-        const GROUND_LEVEL = CANVAS_HEIGHT - 40;
+        // --- GEMINI API КОНСТАНТЫ ---
+        const GEMINI_MODEL = "gemini-2.5-flash-preview-09-2025";
+        const apiKey = ""; // Canvas environment provides this if empty
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
 
-        const canvas = document.getElementById('gameCanvas');
-        const ctx = canvas.getContext('2d');
-        const scoreValueDisplay = document.getElementById('scoreValue');
-        const highScoreValueDisplay = document.getElementById('highScoreValue');
-        const messageBox = document.getElementById('messageBox');
-        const restartButton = document.getElementById('restartButton');
-
-        // Установка исходных размеров канваса
-        canvas.width = CANVAS_WIDTH;
-        canvas.height = CANVAS_HEIGHT;
-
-
+        // Глобальные переменные приложения
         let db;
         let auth;
-        let userId = 'anon_user';
-        let highScore = 0;
-        const HIGH_SCORE_COLLECTION = 'highscores';
+        let userId = null;
+        let isFirebaseReady = false;
+        
+        const REFRESH_INTERVAL_MS = 10000; // 10 секунд
+        let refreshIntervalId = null; 
+        let currentGeo = null; 
 
-        async function initFirebaseAndGame() {
-            try {
-                if (Object.keys(firebaseConfig).length > 0) {
-                    const app = initializeApp(firebaseConfig);
-                    db = getFirestore(app);
-                    auth = getAuth(app);
-                    setLogLevel('debug');
-
-                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
-                    } else {
-                        await signInAnonymously(auth);
-                    }
-                    userId = auth.currentUser?.uid || crypto.randomUUID();
-                    console.log(`Firebase Initialized. User ID: ${userId}`);
-                    loadHighScore();
-                } else {
-                    console.log("Firebase config not available. High scores will only be local.");
-                    highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
-                    highScoreValueDisplay.textContent = highScore;
-                    startGame();
-                }
-            } catch (error) {
-                console.error("Error initializing Firebase or auth:", error);
-                highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
-                highScoreValueDisplay.textContent = highScore;
-                if (!isGameStarted) {
-                    startGame();
-                }
-            }
-        }
-
-        function getHighScoreDocRef() {
-            return doc(db, 'artifacts', appId, 'users', userId, HIGH_SCORE_COLLECTION, 'score');
-        }
-
-        function loadHighScore() {
-            if (!db) return;
-            const scoreRef = getHighScoreDocRef();
-            onSnapshot(scoreRef, (docSnap) => {
-                if (docSnap.exists()) {
-                    highScore = docSnap.data().value || 0;
-                } else {
-                    highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
-                }
-                highScoreValueDisplay.textContent = highScore;
-                if (!isGameStarted) {
-                    startGame();
-                }
-            }, (error) => {
-                console.error("Error loading high score:", error);
-                highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
-                highScoreValueDisplay.textContent = highScore;
-                if (!isGameStarted) {
-                    startGame();
-                }
-            });
-        }
-
-        async function saveHighScore(newScore) {
-            if (newScore > highScore) {
-                highScore = newScore;
-                highScoreValueDisplay.textContent = newScore;
-                localStorage.setItem('pilotHighScore', newScore);
-
-                if (db) {
-                    const scoreRef = getHighScoreDocRef();
-                    try {
-                        await setDoc(scoreRef, { value: newScore, date: new Date().toISOString() }, { merge: true });
-                        console.log("High score saved to Firestore:", newScore);
-                    } catch (error) {
-                        console.error("Error saving high score to Firestore:", error);
-                    }
-                }
-            }
-        }
-
-        // --- Классы игры ---
-
-        class Player {
-            constructor() {
-                this.width = 60; // Увеличенный размер для реалистичного самолета
-                this.height = 30;
-                this.x = 80; // Сдвиг по X, чтобы самолет был виден
-                this.y = CANVAS_HEIGHT / 2;
-                this.vy = 0;
-                this.gravity = 0.1; // Сниженная гравитация для очень плавного полета (было 0.15)
-                this.lift = -3.5;   // Сниженная сила подъема для баланса (было -4.5)
-                this.maxFallSpeed = 10;
-                this.rotation = 0; // Для визуализации наклона самолета
-            }
-
-            draw() {
-                ctx.save();
-                ctx.translate(this.x + this.width / 2, this.y + this.height / 2); // Центр вращения
-                ctx.rotate(this.rotation);
-                ctx.translate(-(this.x + this.width / 2), -(this.y + this.height / 2));
-
-                // Основной корпус
-                ctx.fillStyle = '#b0c4de'; // Светло-голубой
-                ctx.beginPath();
-                ctx.moveTo(this.x + 5, this.y);
-                ctx.lineTo(this.x + this.width, this.y + this.height / 2);
-                ctx.lineTo(this.x + 5, this.y + this.height);
-                ctx.lineTo(this.x, this.y + this.height / 2);
-                ctx.closePath();
-                ctx.fill();
-                ctx.strokeStyle = '#778899';
-                ctx.lineWidth = 1;
-                ctx.stroke();
-
-                // Кабина
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-                ctx.beginPath();
-                ctx.arc(this.x + this.width * 0.7, this.y + this.height / 2, this.height * 0.25, -Math.PI / 2, Math.PI / 2, false);
-                ctx.closePath();
-                ctx.fill();
-
-                // Крылья
-                ctx.fillStyle = '#b0c4de';
-                ctx.beginPath();
-                ctx.moveTo(this.x + this.width * 0.4, this.y + this.height * 0.2);
-                ctx.lineTo(this.x + this.width * 0.2, this.y - this.height * 0.8);
-                ctx.lineTo(this.x + this.width * 0.6, this.y + this.height * 0.2);
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.moveTo(this.x + this.width * 0.4, this.y + this.height * 0.8);
-                ctx.lineTo(this.x + this.width * 0.2, this.y + this.height * 1.8);
-                ctx.lineTo(this.x + this.width * 0.6, this.y + this.height * 0.8);
-                ctx.fill();
-                ctx.stroke();
-
-                // Хвостовое оперение
-                ctx.fillStyle = '#b0c4de';
-                ctx.beginPath();
-                ctx.moveTo(this.x + this.width * 0.05, this.y + this.height * 0.5);
-                ctx.lineTo(this.x - this.width * 0.2, this.y + this.height * 0.2);
-                ctx.lineTo(this.x - this.width * 0.2, this.y + this.height * 0.8);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-                
-                // Верхний хвост
-                ctx.beginPath();
-                ctx.moveTo(this.x, this.y + this.height * 0.2);
-                ctx.lineTo(this.x - this.width * 0.05, this.y - this.height * 0.2);
-                ctx.lineTo(this.x + this.width * 0.1, this.y + this.height * 0.2);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-
-                ctx.restore();
-            }
-
-            update() {
-                this.vy += this.gravity;
-                if (this.vy > this.maxFallSpeed) this.vy = this.maxFallSpeed;
-                this.y += this.vy;
-
-                // Обновление вращения в зависимости от скорости
-                this.rotation = Math.min(Math.max(this.vy * 0.05, -0.3), 0.3); // Ограничиваем наклон
-
-                if (this.y + this.height > GROUND_LEVEL) {
-                    this.y = GROUND_LEVEL - this.height;
-                    this.vy = 0;
-                    gameOver();
-                }
-                if (this.y < 0) {
-                    this.y = 0;
-                    this.vy = 0;
-                }
-            }
-
-            fly() {
-                this.vy = this.lift;
-            }
-
-            getBounds() {
-                // Возвращаем более точные границы для столкновений
-                return {
-                    x: this.x,
-                    y: this.y,
-                    width: this.width,
-                    height: this.height
-                };
-            }
-        }
-
-        class Tower {
-            constructor(x, height, gap) {
-                this.x = x;
-                this.width = 60; // Ширина небоскреба
-                this.height = height;
-                this.gap = gap;
-                this.passed = false;
-                this.speed = 3;
-                this.color = `#${Math.floor(Math.random()*16777215).toString(16)}`; // Случайный цвет для каждого небоскреба
-            }
-
-            draw() {
-                // Нижняя часть небоскреба
-                ctx.fillStyle = this.color;
-                ctx.fillRect(this.x, this.height + this.gap, this.width, GROUND_LEVEL - (this.height + this.gap));
-                // Детализация окон
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)'; // Темный цвет для окон
-                for (let i = 0; i < (GROUND_LEVEL - (this.height + this.gap)) / 20; i++) {
-                    ctx.fillRect(this.x + 5, this.height + this.gap + 5 + i * 20, 15, 10);
-                    ctx.fillRect(this.x + this.width - 20, this.height + this.gap + 5 + i * 20, 15, 10);
-                }
-
-
-                // Верхняя часть небоскреба
-                ctx.fillStyle = this.color;
-                ctx.fillRect(this.x, 0, this.width, this.height);
-                // Детализация окон
-                for (let i = 0; i < this.height / 20; i++) {
-                    ctx.fillRect(this.x + 5, 5 + i * 20, 15, 10);
-                    ctx.fillRect(this.x + this.width - 20, 5 + i * 20, 15, 10);
-                }
-            }
-
-            update() {
-                this.x -= this.speed;
-            }
-
-            collidesWith(player) {
-                const p = player.getBounds();
-
-                const topCollision = (
-                    p.x < this.x + this.width &&
-                    p.x + p.width > this.x &&
-                    p.y < this.height
-                );
-
-                const bottomCollision = (
-                    p.x < this.x + this.width &&
-                    p.x + p.width > this.x &&
-                    p.y + p.height > this.height + this.gap
-                );
-
-                return topCollision || bottomCollision;
-            }
-        }
-
-        // --- Основной игровой цикл и состояние ---
-
-        let player;
-        let towers = [];
-        let score = 0;
-        let gameFrame = 0;
-        let isGameOver = false;
-        let isGameStarted = false;
-        let animationFrameId;
-
-        function startGame() {
-            player = new Player();
-            towers = [];
-            score = 0;
-            gameFrame = 0;
-            isGameOver = false;
-            isGameStarted = true;
-            scoreValueDisplay.textContent = score;
-            messageBox.style.display = 'none';
-
-            if (animationFrameId) {
-                cancelAnimationFrame(animationFrameId);
-            }
-
-            animate();
-        }
-
-        function drawGround() {
-            ctx.fillStyle = '#556b2f'; // Темно-зеленый (городская зелень)
-            ctx.fillRect(0, GROUND_LEVEL, CANVAS_WIDTH, CANVAS_HEIGHT - GROUND_LEVEL);
-            ctx.fillStyle = '#808080'; // Серый асфальт
-            ctx.fillRect(0, GROUND_LEVEL + 5, CANVAS_WIDTH, 5); // Дорога
-        }
-
-        function handleTowers() {
-            if (gameFrame % 100 === 0) {
-                const minHeight = 60; // Минимальная высота небоскреба
-                const gapSize = 130; // Увеличенный зазор для большего пространства для маневрирования
-                const maxHeight = GROUND_LEVEL - minHeight - gapSize;
-                const topHeight = Math.floor(Math.random() * (maxHeight - minHeight + 1)) + minHeight;
-                const gap = Math.floor(Math.random() * 51) + 120; // Случайный зазор от 120 до 170
-
-                towers.push(new Tower(CANVAS_WIDTH, topHeight, gap));
-            }
-
-            for (let i = towers.length - 1; i >= 0; i--) {
-                const tower = towers[i];
-                tower.update();
-                tower.draw();
-
-                if (tower.collidesWith(player)) {
-                    gameOver();
-                    return;
-                }
-
-                if (tower.x + tower.width < player.x && !tower.passed) {
-                    tower.passed = true;
-                    score++;
-                    scoreValueDisplay.textContent = score;
-
-                    if (score % 5 === 0) {
-                         towers.forEach(t => t.speed += 0.1);
-                    }
-                }
-
-                if (tower.x + tower.width < 0) {
-                    towers.splice(i, 1);
-                }
-            }
-        }
-
-        function animate() {
-            if (isGameOver) {
-                messageBox.style.display = 'flex';
-                saveHighScore(score);
+        /**
+         * Инициализация Firebase и аутентификация.
+         */
+        async function initializeFirebase() {
+            if (!firebaseConfig) {
+                console.error("Firebase config is missing.");
+                showStatus("Ошибка: Конфигурация Firebase отсутствует. Сохранение данных невозможно.", 'error');
+                initGeolocation();
                 return;
             }
 
-            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-            drawGround();
-            handleTowers();
-            player.update();
-            player.draw();
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                userId = auth.currentUser?.uid || crypto.randomUUID(); 
+                isFirebaseReady = true;
 
-            gameFrame++;
-            animationFrameId = requestAnimationFrame(animate);
-        }
-
-        function gameOver() {
-            isGameOver = true;
-        }
-
-        const flyAction = (e) => {
-            if (e) e.preventDefault();
-
-            if (!isGameOver && isGameStarted) {
-                player.fly();
-            } else if (isGameOver) {
-                startGame();
+                console.log("Firebase initialized. User ID:", userId);
+                initGeolocation();
+            } catch (e) {
+                console.error("Firebase authentication failed:", e);
+                showStatus("Ошибка аутентификации Firebase. Сохранение данных не будет работать.", 'error');
+                initGeolocation();
             }
-        };
+        }
+        
+        // --- УПРАВЛЕНИЕ ХРАНИЛИЩЕМ FIREBASE ---
 
-        canvas.addEventListener('click', flyAction);
-        canvas.addEventListener('touchstart', flyAction, { passive: false });
+        /**
+         * Получает ссылку на документ для сохраненного местоположения.
+         */
+        function getLocationDocRef(uid) {
+            // Путь для приватных данных: /artifacts/{appId}/users/{userId}/saved_location/current
+            const userPath = `/artifacts/${appId}/users/${uid}/saved_location`;
+            return doc(db, userPath, 'current');
+        }
 
- 
+        /**
+         * Сохраняет данные о местоположении в Firestore.
+         */
+        async function saveLocation(placeName, lat, lon) {
+            if (!isFirebaseReady || !userId) {
+                console.warn("Firebase не готов. Невозможно сохранить местоположение.");
+                return;
+            }
+            const locationData = { placeName, lat, lon, savedAt: new Date().toISOString() };
+            try {
+                await setDoc(getLocationDocRef(userId), locationData);
+            } catch (e) {
+                console.error("Ошибка сохранения местоположения в Firestore:", e);
+            }
+        }
+
+        /**
+         * Загружает данные о местоположении из Firestore.
+         */
+        async function loadSavedLocation() {
+            if (!isFirebaseReady || !userId) {
+                return null;
+            }
+            try {
+                const docRef = getLocationDocRef(userId);
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    return docSnap.data();
+                }
+                return null;
+            } catch (e) {
+                console.error("Ошибка загрузки местоположения из Firestore:", e);
+                return null;
+            }
+        }
+
+        // --- Утилиты ---
+
+        /**
+         * Удаляет символы Markdown форматирования (*, #) по требованию пользователя.
+         */
+        function cleanGeminiText(text) {
+            // 1. Удаляем маркеры жирности/курсива/списков (*, **), и заголовков (#)
+            let cleaned = text.replace(/\*\*/g, '').replace(/\*/g, '');
+            // 2. Удаляем маркеры списков (- ) и заголовков (#) в начале строки
+            cleaned = cleaned.replace(/^\s*[-#]\s*/gm, ''); 
+            return cleaned.trim();
+        }
+
+        /**
+         * Утилита для преобразования кода погоды WMO в текст и эмодзи.
+         */
+        function getWeatherInfo(code) {
+            const info = {
+                0: { desc: "Ясно", icon: "☀️" }, 1: { desc: "Преимущественно ясно", icon: "🌤️" },
+                2: { desc: "Переменная облачность", icon: "⛅" }, 3: { desc: "Пасмурно", icon: "☁️" },
+                45: { desc: "Туман", icon: "🌫️" }, 48: { desc: "Иней/Туман", icon: "🌫️" },
+                51: { desc: "Морось (легкая)", icon: "🌧️" }, 53: { desc: "Морось (умеренная)", icon: "🌧️" },
+                55: { desc: "Морось (плотная)", icon: "🌧️" }, 61: { desc: "Дождь (легкий)", icon: "☔" },
+                63: { desc: "Дождь (умеренный)", icon: "☔" }, 65: { desc: "Дождь (сильный)", icon: "🌧️" },
+                71: { desc: "Снегопад (легкий)", icon: "🌨️" }, 73: { desc: "Снегопад (умеренный)", icon: "🌨️" },
+                75: { desc: "Снегопад (сильный)", icon: "❄️" }, 80: { desc: "Ливень (легкий)", icon: "🌦️" },
+                81: { desc: "Ливень (умеренный)", icon: "🌧️" }, 82: { desc: "Ливень (сильный)", icon: "⛈️" },
+                95: { desc: "Гроза", icon: "🌩️" }, 96: { desc: "Гроза с градом (легкая)", icon: "⛈️" },
+                99: { desc: "Гроза с градом (сильная)", icon: "⛈️" },
+                default: { desc: "Неизвестно", icon: "❓" }
+            };
+            return info[code] || info.default;
+        }
+
+        /**
+         * Утилита для преобразования градусов направления ветра в кардинальное направление.
+         */
+        function getWindDirection(degrees) {
+            const directions = ['С', 'ССВ', 'СВ', 'ВСВ', 'В', 'ВЮВ', 'ЮВ', 'ЮЮВ', 'Ю', 'ЮЮЗ', 'ЮЗ', 'ЗЮЗ', 'З', 'ЗСЗ', 'СЗ', 'ССЗ'];
+            const index = Math.round(degrees / (360 / directions.length)) % directions.length;
+            return directions[index];
+        }
+
+        /**
+         * Конвертирует европейский AQI (Индекс качества воздуха) в русское описание.
+         */
+        function getAqiDescription(aqi) {
+            if (aqi === '—') return { text: 'Нет данных', color: 'text-gray-400' };
+            if (aqi <= 20) return { text: "Отличное", color: "text-green-400" };
+            if (aqi <= 40) return { text: "Хорошее", color: "text-lime-400" };
+            if (aqi <= 60) return { text: "Умеренное", color: "text-yellow-400" };
+            if (aqi <= 80) return { text: "Плохое", color: "text-orange-400" };
+            if (aqi <= 100) return { text: "Очень плохое", color: "text-red-400" };
+            return { text: "Опасное", color: "text-purple-400" };
+        }
+
+        // --- ФУНКЦИИ API ---
+        
+        /**
+         * Выполняет fetch с экспоненциальным отсрочкой для обработки ошибок.
+         */
+        async function fetchWithBackoff(url, options, maxRetries = 5) {
+            for (let attempt = 0; attempt < maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status !== 429 && response.ok) {
+                        return response;
+                    }
+                    if (response.status === 429 && attempt < maxRetries - 1) {
+                        // Throttling: Retry with backoff
+                        const delay = Math.pow(2, attempt) * 1000;
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        continue; 
+                    }
+                    throw new Error(`API call failed with status: ${response.status}`);
+                } catch (e) {
+                    if (attempt === maxRetries - 1) {
+                        throw e; // Final failure
+                    }
+                    const delay = Math.pow(2, attempt) * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    // Do not log retry errors to console per instructions
+                }
+            }
+            throw new Error("Failed after maximum retries.");
+        }
+        
+        /**
+         * Получает рекомендации от Gemini на основе погоды и города.
+         */
+        async function getGeminiRecommendations(cityName, weatherSummary) {
+            const systemPrompt = `Ты — дружелюбный местный эксперт и гид. Твоя задача — подобрать 3-5 лучших мест и занятий в городе "${cityName}", идеально подходящих для текущей погоды: "${weatherSummary}". Используй Google Search для поиска актуальных, реальных мест. Сформируй ответ как краткий, форматированный список Markdown. НЕ используй заголовки.`;
+            
+            const userQuery = `Что посетить и чем заняться в городе ${cityName} при погоде: ${weatherSummary}. Дай 3-5 рекомендаций, идеально подходящих для этих условий.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }], // Google Search Grounding
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const options = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            };
+
+            const recommendationsContent = document.getElementById('recommendations-content');
+            recommendationsContent.innerHTML = '<p class="text-center animate-pulse">🧠 Gemini ищет для вас лучшие места...</p>';
+            
+            try {
+                const response = await fetchWithBackoff(apiUrl, options);
+                const result = await response.json();
+                
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                if (text) {
+                    // 1. Очистка текста от Markdown символов
+                    const cleanedText = cleanGeminiText(text);
+                    
+                    // 2. Логика усечения (первые 200 символов)
+                    const truncationLength = 200;
+                    let initialContent;
+                    let fullContent = cleanedText;
+                    let isTruncated = false;
+                    
+                    if (cleanedText.length > truncationLength) {
+                        isTruncated = true;
+                        let initialChunk = cleanedText.substring(0, truncationLength);
+                        
+                        // Пытаемся обрезать красиво: до последнего переноса строки/абзаца, или до последнего 
+    
+
+                        initialContent = cleanedText.substring(0, finalCutIndex).trim();
+                        // Убедимся, что начальный контент не пуст
+                        if (initialContent.length < 50 && lastSpace > 0) {
+                            initialContent = cleanedText.substring(0, truncationLength).trim().substring(0, lastSpace).trim();
+                        }
+                        
+                    } else {
+                        initialContent = fullContent;
+                    }
+                    
+                    // 3. Рендеринг
+                    const hiddenPart = isTruncated ? fullContent.substring(initialContent.length).trim() : '';
+
+                    recommendationsContent.innerHTML = `
+                        <div id="gemini-text-container" class="whitespace-pre-wrap text-base">
+                            <span id="initial-part">${initialContent}</span>
+                            ${isTruncated ? `<span id="ellipsis">...</span>` : ''}
+                            <span id="hidden-part" class="hidden">${hiddenPart}</span>
+                        </div>
+                        ${isTruncated ? `<button id="expand-button" class="mt-4 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-4 rounded-xl transition duration-200 shadow-md">
+                            Развернуть
+                        </button>` : ''}
+                    `;
+                    
+                    // 4. Добавление обработчика событий
+                    if (isTruncated) {
+                        document.getElementById('expand-button').addEventListener('click', (event) => {
+                            document.getElementById('hidden-part').classList.remove('hidden');
+                            document.getElementById('ellipsis').classList.add('hidden');
+                            event.target.classList.add('hidden');
+                        });
+                    }
+
+                } else {
+                    recommendationsContent.innerHTML = '<p class="text-red-300 text-center">Не удалось получить рекомендации от AI. Попробуйте обновить страницу.</p>';
+                }
+
+            } catch (e) {
+                console.error("Gemini API call failed:", e);
+                recommendationsContent.innerHTML = '<p class="text-red-300 text-center">Произошла ошибка при запросе к AI. Попробуйте позже.</p>';
+            }
+        }
+
+
+        /**
+         * Получает все необходимые данные о погоде и качестве воздуха с помощью двух API-запросов.
+         */
+        async function fetchWeatherData(lat, lon, placeName) {
+            // Добавлены sunrise и sunset в daily
+            const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&hourly=temperature_2m,weathercode,relativehumidity_2m,pressure_msl,apparent_temperature,visibility,uv_index&daily=temperature_2m_max,temperature_2m_min,weathercode,sunrise,sunset&timezone=auto`;
+            const airQualityUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=european_aqi&timezone=auto`;
+
+            try {
+                const [weatherRes, airRes] = await Promise.all([fetch(weatherUrl), fetch(airQualityUrl)]);
+
+                if (!weatherRes.ok) throw new Error('Weather fetch failed');
+                if (!airRes.ok) throw new Error('Air Quality fetch failed');
+
+                const weatherData = await weatherRes.json();
+                const airData = await airRes.json();
+                
+                const current = weatherData.current_weather || {};
+                let humidity = '—';
+                let pressure = '—';
+                let apparentTemp = '—';
+                let visibilityKm = '—';
+                let currentUvIndex = '—';
+                let maxUvIndex = '—';
+                let aqi = '—';
+                let sunriseTime = '—';
+                let sunsetTime = '—';
+
+                const now = new Date();
+                const nowIso = now.toISOString().slice(0, 13) + ':0
