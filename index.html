@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D-аркада "Пилот-уклонист"</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            width: 100vw;
+            margin: 0;
+            background-color: #f0f0f0;
+            font-family: 'Inter', sans-serif;
+            color: #333;
+            overflow: hidden;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 600px;
+            padding: 10px;
+            box-sizing: border-box;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            max-height: 100vh;
+        }
+
+        #gameCanvas {
+            display: block;
+            background: linear-gradient(to bottom, #7fc0ff 0%, #a4e5ff 70%, #90ee90 100%);
+            border-radius: 8px;
+            margin-bottom: 10px;
+            touch-action: manipulation;
+            cursor: pointer;
+        }
+
+        @media (max-width: 600px) {
+            .game-container {
+                padding: 0;
+                max-width: 100%;
+                height: 100%;
+                border-radius: 0;
+                box-shadow: none;
+            }
+            .controls-panel {
+                padding: 10px 15px;
+            }
+            #gameCanvas {
+                flex-grow: 1;
+                border-radius: 0;
+            }
+        }
+
+        .controls-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+
+        .button {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s;
+            font-size: 1.1rem;
+            font-weight: 700;
+            box-shadow: 0 4px #c0392b;
+            background-color: #e74c3c;
+            color: white;
+            user-select: none;
+            text-transform: uppercase;
+        }
+
+        .button:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 #c0392b;
+        }
+
+        .message-box {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.85);
+            color: white;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            border-radius: 8px;
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+
+        .message-box h2 {
+            font-size: 3rem;
+            margin-bottom: 10px;
+            color: #ffdd57;
+            text-shadow: 3px 3px #c0392b;
+        }
+
+        .message-box p {
+            font-size: 1.4rem;
+            margin-bottom: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="controls-panel">
+            <span>СЧЕТ: <span id="scoreValue">0</span></span>
+            <span>РЕКОРД: <span id="highScoreValue">0</span></span>
+        </div>
+        <div style="position: relative; width: 100%; flex-grow: 1;">
+            <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+            <div id="messageBox" class="message-box">
+                <h2>ИГРА ОКОНЧЕНА!</h2>
+                <p>Вы разбились о небоскрёб.</p>
+                <button id="restartButton" class="button">Начать Снова (Тапните)</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // --- Инициализация Firebase/Firestore (для сохранения рекорда) ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Настройки игры ---
+        const CANVAS_WIDTH = 600;
+        const CANVAS_HEIGHT = 400;
+        const GROUND_LEVEL = CANVAS_HEIGHT - 40;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreValueDisplay = document.getElementById('scoreValue');
+        const highScoreValueDisplay = document.getElementById('highScoreValue');
+        const messageBox = document.getElementById('messageBox');
+        const restartButton = document.getElementById('restartButton');
+
+        let db;
+        let auth;
+        let userId = 'anon_user';
+        let highScore = 0;
+        const HIGH_SCORE_COLLECTION = 'highscores';
+
+        async function initFirebaseAndGame() {
+            try {
+                if (Object.keys(firebaseConfig).length > 0) {
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+                    setLogLevel('debug');
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    userId = auth.currentUser?.uid || crypto.randomUUID();
+                    console.log(`Firebase Initialized. User ID: ${userId}`);
+                    loadHighScore();
+                } else {
+                    console.log("Firebase config not available. High scores will only be local.");
+                    highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
+                    highScoreValueDisplay.textContent = highScore;
+                    startGame();
+                }
+            } catch (error) {
+                console.error("Error initializing Firebase or auth:", error);
+                highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
+                highScoreValueDisplay.textContent = highScore;
+                if (!isGameStarted) {
+                    startGame();
+                }
+            }
+        }
+
+        function getHighScoreDocRef() {
+            return doc(db, 'artifacts', appId, 'users', userId, HIGH_SCORE_COLLECTION, 'score');
+        }
+
+        function loadHighScore() {
+            if (!db) return;
+            const scoreRef = getHighScoreDocRef();
+            onSnapshot(scoreRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    highScore = docSnap.data().value || 0;
+                } else {
+                    highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
+                }
+                highScoreValueDisplay.textContent = highScore;
+                if (!isGameStarted) {
+                    startGame();
+                }
+            }, (error) => {
+                console.error("Error loading high score:", error);
+                highScore = parseInt(localStorage.getItem('pilotHighScore') || '0', 10);
+                highScoreValueDisplay.textContent = highScore;
+                if (!isGameStarted) {
+                    startGame();
+                }
+            });
+        }
+
+        async function saveHighScore(newScore) {
+            if (newScore > highScore) {
+                highScore = newScore;
+                highScoreValueDisplay.textContent = newScore;
+                localStorage.setItem('pilotHighScore', newScore);
+
+                if (db) {
+                    const scoreRef = getHighScoreDocRef();
+                    try {
+                        await setDoc(scoreRef, { value: newScore, date: new Date().toISOString() }, { merge: true });
+                        console.log("High score saved to Firestore:", newScore);
+                    } catch (error) {
+                        console.error("Error saving high score to Firestore:", error);
+                    }
+                }
+            }
+        }
+
+        // --- Классы игры ---
+
+        class Player {
+            constructor() {
+                this.width = 60; // Увеличенный размер для реалистичного самолета
+                this.height = 30;
+                this.x = 80; // Сдвиг по X, чтобы самолет был виден
+                this.y = CANVAS_HEIGHT / 2;
+                this.vy = 0;
+                this.gravity = 0.1; // Сниженная гравитация для очень плавного полета (было 0.15)
+                this.lift = -3.5;   // Сниженная сила подъема для баланса (было -4.5)
+                this.maxFallSpeed = 10;
+                this.rotation = 0; // Для визуализации наклона самолета
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + this.width / 2, this.y + this.height / 2); // Центр вращения
+                ctx.rotate(this.rotation);
+                ctx.translate(-(this.x + this.width / 2), -(this.y + this.height / 2));
+
+                // Основной корпус
+                ctx.fillStyle = '#b0c4de'; // Светло-голубой
+                ctx.beginPath();
+                ctx.moveTo(this.x + 5, this.y);
+                ctx.lineTo(this.x + this.width, this.y + this.height / 2);
+                ctx.lineTo(this.x + 5, this.y + this.height);
+                ctx.lineTo(this.x, this.y + this.height / 2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = '#778899';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                // Кабина
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.beginPath();
+                ctx.arc(this.x + this.width * 0.7, this.y + this.height / 2, this.height * 0.25, -Math.PI / 2, Math.PI / 2, false);
+                ctx.closePath();
+                ctx.fill();
+
+                // Крылья
+                ctx.fillStyle = '#b0c4de';
+                ctx.beginPath();
+                ctx.moveTo(this.x + this.width * 0.4, this.y + this.height * 0.2);
+                ctx.lineTo(this.x + this.width * 0.2, this.y - this.height * 0.8);
+                ctx.lineTo(this.x + this.width * 0.6, this.y + this.height * 0.2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(this.x + this.width * 0.4, this.y + this.height * 0.8);
+                ctx.lineTo(this.x + this.width * 0.2, this.y + this.height * 1.8);
+                ctx.lineTo(this.x + this.width * 0.6, this.y + this.height * 0.8);
+                ctx.fill();
+                ctx.stroke();
+
+                // Хвостовое оперение
+                ctx.fillStyle = '#b0c4de';
+                ctx.beginPath();
+                ctx.moveTo(this.x + this.width * 0.05, this.y + this.height * 0.5);
+                ctx.lineTo(this.x - this.width * 0.2, this.y + this.height * 0.2);
+                ctx.lineTo(this.x - this.width * 0.2, this.y + this.height * 0.8);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                
+                // Верхний хвост
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y + this.height * 0.2);
+                ctx.lineTo(this.x - this.width * 0.05, this.y - this.height * 0.2);
+                ctx.lineTo(this.x + this.width * 0.1, this.y + this.height * 0.2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            update() {
+                this.vy += this.gravity;
+                if (this.vy > this.maxFallSpeed) this.vy = this.maxFallSpeed;
+                this.y += this.vy;
+
+                // Обновление вращения в зависимости от скорости
+                this.rotation = Math.min(Math.max(this.vy * 0.05, -0.3), 0.3); // Ограничиваем наклон
+
+                if (this.y + this.height > GROUND_LEVEL) {
+                    this.y = GROUND_LEVEL - this.height;
+                    this.vy = 0;
+                    gameOver();
+                }
+                if (this.y < 0) {
+                    this.y = 0;
+                    this.vy = 0;
+                }
+            }
+
+            fly() {
+                this.vy = this.lift;
+            }
+
+            getBounds() {
+                // Возвращаем более точные границы для столкновений
+                return {
+                    x: this.x,
+                    y: this.y,
+                    width: this.width,
+                    height: this.height
+                };
+            }
+        }
+
+        class Tower {
+            constructor(x, height, gap) {
+                this.x = x;
+                this.width = 60; // Ширина небоскреба
+                this.height = height;
+                this.gap = gap;
+                this.passed = false;
+                this.speed = 3;
+                this.color = `#${Math.floor(Math.random()*16777215).toString(16)}`; // Случайный цвет для каждого небоскреба
+            }
+
+            draw() {
+                // Нижняя часть небоскреба
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.height + this.gap, this.width, GROUND_LEVEL - (this.height + this.gap));
+                // Детализация окон
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)'; // Темный цвет для окон
+                for (let i = 0; i < (GROUND_LEVEL - (this.height + this.gap)) / 20; i++) {
+                    ctx.fillRect(this.x + 5, this.height + this.gap + 5 + i * 20, 15, 10);
+                    ctx.fillRect(this.x + this.width - 20, this.height + this.gap + 5 + i * 20, 15, 10);
+                }
+
+
+                // Верхняя часть небоскреба
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, 0, this.width, this.height);
+                // Детализация окон
+                for (let i = 0; i < this.height / 20; i++) {
+                    ctx.fillRect(this.x + 5, 5 + i * 20, 15, 10);
+                    ctx.fillRect(this.x + this.width - 20, 5 + i * 20, 15, 10);
+                }
+            }
+
+            update() {
+                this.x -= this.speed;
+            }
+
+            collidesWith(player) {
+                const p = player.getBounds();
+
+                const topCollision = (
+                    p.x < this.x + this.width &&
+                    p.x + p.width > this.x &&
+                    p.y < this.height
+                );
+
+                const bottomCollision = (
+                    p.x < this.x + this.width &&
+                    p.x + p.width > this.x &&
+                    p.y + p.height > this.height + this.gap
+                );
+
+                return topCollision || bottomCollision;
+            }
+        }
+
+        // --- Основной игровой цикл и состояние ---
+
+        let player;
+        let towers = [];
+        let score = 0;
+        let gameFrame = 0;
+        let isGameOver = false;
+        let isGameStarted = false;
+        let animationFrameId;
+
+        function startGame() {
+            player = new Player();
+            towers = [];
+            score = 0;
+            gameFrame = 0;
+            isGameOver = false;
+            isGameStarted = true;
+            scoreValueDisplay.textContent = score;
+            messageBox.style.display = 'none';
+
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+
+            animate();
+        }
+
+        function drawGround() {
+            ctx.fillStyle = '#556b2f'; // Темно-зеленый (городская зелень)
+            ctx.fillRect(0, GROUND_LEVEL, CANVAS_WIDTH, CANVAS_HEIGHT - GROUND_LEVEL);
+            ctx.fillStyle = '#808080'; // Серый асфальт
+            ctx.fillRect(0, GROUND_LEVEL + 5, CANVAS_WIDTH, 5); // Дорога
+        }
+
+        function handleTowers() {
+            if (gameFrame % 100 === 0) {
+                const minHeight = 60; // Минимальная высота небоскреба
+                const gapSize = 130; // Увеличенный зазор для большего пространства для маневрирования
+                const maxHeight = GROUND_LEVEL - minHeight - gapSize;
+                const topHeight = Math.floor(Math.random() * (maxHeight - minHeight + 1)) + minHeight;
+                const gap = Math.floor(Math.random() * 51) + 120; // Случайный зазор от 120 до 170
+
+                towers.push(new Tower(CANVAS_WIDTH, topHeight, gap));
+            }
+
+            for (let i = towers.length - 1; i >= 0; i--) {
+                const tower = towers[i];
+                tower.update();
+                tower.draw();
+
+                if (tower.collidesWith(player)) {
+                    gameOver();
+                    return;
+                }
+
+                if (tower.x + tower.width < player.x && !tower.passed) {
+                    tower.passed = true;
+                    score++;
+                    scoreValueDisplay.textContent = score;
+
+                    if (score % 5 === 0) {
+                         towers.forEach(t => t.speed += 0.1);
+                    }
+                }
+
+                if (tower.x + tower.width < 0) {
+                    towers.splice(i, 1);
+                }
+            }
+        }
+
+        function animate() {
+            if (isGameOver) {
+                messageBox.style.display = 'flex';
+                saveHighScore(score);
+                return;
+            }
+
+            ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            drawGround();
+            handleTowers();
+            player.update();
+            player.draw();
+
+            gameFrame++;
+            animationFrameId = requestAnimationFrame(animate);
+        }
+
+        function gameOver() {
+            isGameOver = true;
+        }
+
+        const flyAction = (e) => {
+            if (e) e.preventDefault();
+
+            if (!isGameOver && isGameStarted) {
+                player.fly();
+            } else if (isGameOver) {
+                startGame();
+            }
+        };
+
+        canvas.addEventListener('click', flyAction);
+        canvas.addEventListener('touchstart', flyAction, { passive: false });
+
+        window.addEventListener('keydown', (e) => {
+            if (!isGameOver && isGameStarted && (e.code === 'Space' || e.key === ' ')) {
+                player.fly();
+                e.preventDefault();
+            }
+        });
+
+        restartButton.addEventListener('click', startGame);
+
+        window.addEventListener('load', () => {
+            const container = document.querySelector('.game-container');
+            if (window.innerWidth < 600) {
+                canvas.style.height = `${container.clientHeight - document.querySelector('.controls-panel').offsetHeight}px`;
+            }
+            initFirebaseAndGame();
+        });
+    </script>
+</body>
+</html>
+
+  
